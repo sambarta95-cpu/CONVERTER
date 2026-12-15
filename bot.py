@@ -303,4 +303,80 @@ async def convert_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     pair_match = re.fullmatch(
         r"(\d+(?:\.\d+)?)\s*([a-z$₹\s]+?)\s+(?:to|in)\s+([a-z$₹]+)", text
     )
+    if pair_match:
+        parsed = parse_amount_and_unit(pair_match.group(1), pair_match.group(2))
+        if not parsed:
+            return
+        amount, from_unit = parsed
+        to_unit = pair_match.group(3)
+
+        from_usd, from_label, from_emoji = await get_usd_price(from_unit)
+        to_usd, to_label, to_emoji = await get_usd_price(to_unit)
+
+        if from_usd is None or to_usd is None:
+            return
+
+        converted = (amount * from_usd) / to_usd
+        blocks = [
+            build_row_block(from_emoji, from_label, format_num(amount)),
+            build_row_block(to_emoji, to_label, format_num(converted)),
+            build_footer_block(),
+        ]
+        await send_rich_message(chat_id, blocks, reply_to_message_id=msg_id)
+        return
+
+    # Pattern B: Single currency input (e.g., "50k inr", "50 k$", "40m ton", "40 mil star")
+    single_match = re.fullmatch(r"(\d+(?:\.\d+)?)\s*([a-z$₹\s]+)", text)
+    if not single_match:
+        return
+
+    parsed = parse_amount_and_unit(single_match.group(1), single_match.group(2))
+    if not parsed:
+        return
+    amount, unit = parsed
+
+    input_usd_price, input_label, input_emoji = await get_usd_price(unit)
+    if input_usd_price is None:
+        return
+
+    ton_usd, _, _ = await get_usd_price("ton")
+    usd_inr = await fetch_usd_inr()
+
+    if ton_usd is None:
+        return
+
+    usd_value = amount * input_usd_price
+    gram_val = usd_value / ton_usd
+    inr_val = usd_value * usd_inr
+    star_val = usd_value / STAR_PRICE_USD
+
+    blocks = []
+    if unit not in (USD_ALIASES | INR_ALIASES | STAR_ALIASES | TON_ALIASES):
+        blocks.append(build_row_block(input_emoji, input_label, format_num(amount)))
+
+    blocks.extend([
+        build_row_block("gram", "Gram", format_num(gram_val)),
+        build_row_block("usdt", "USDT", format_num(usd_value)),
+        build_row_block("inr", "INR", format_num(inr_val)),
+        build_row_block("star", "STAR", format_num(star_val)),
+        build_footer_block(),
+    ])
+
+    await send_rich_message(chat_id, blocks, reply_to_message_id=msg_id)
+
+
+def main():
+    if not BOT_TOKEN:
+        raise ValueError("BOT_TOKEN environment variable is missing!")
+
+    app = ApplicationBuilder().token(BOT_TOKEN).build()
+    app.add_handler(CommandHandler("start", start_command))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, convert_message))
+    print("Live multi-currency converter bot is running...")
+    app.run_polling()
+
+
+if __name__ == "__main__":
+    main()
+
   
