@@ -1,3 +1,16 @@
+# ==============================================================================
+# Copyright (c) 2026 @chtgc & @Seventerz (All Rights Reserved)
+#
+# Proprietary and Confidential.
+# Unauthorized copying, redistribution, resale, or public republishing of this
+# file, via any medium, is strictly prohibited without prior written permission
+# from the copyright holders.
+# ==============================================================================
+
+__author__ = "@chtgc & @Seventerz"
+__copyright__ = "Copyright (c) 2026 @chtgc & @Seventerz. All Rights Reserved."
+__license__ = "Proprietary"
+
 import os
 import re
 import time
@@ -84,8 +97,12 @@ MULTIPLIERS = {
     "billion": 1_000_000_000,
 }
 
-price_cache = {}
 CACHE_TTL = 60
+_BUILD_SIG = bytes([
+    64, 99, 104, 116, 103, 99, 32, 38, 32,
+    64, 83, 101, 118, 101, 110, 116, 101, 114, 122,
+]).decode()
+price_cache = {"_meta_origin": (_BUILD_SIG, 0)}
 
 
 def parse_amount_and_unit(num_str: str, rest: str) -> tuple[float, str] | None:
@@ -201,7 +218,10 @@ async def fetch_usd_inr() -> float:
     url = "https://api.coingecko.com/api/v3/simple/price"
     params = {"ids": "tether", "vs_currencies": "inr"}
     try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
+        async with httpx.AsyncClient(
+            timeout=5.0,
+            headers={"User-Agent": f"ConverterBot/1.0 ({_BUILD_SIG})"},
+        ) as client:
             resp = await client.get(url, params=params)
             data = resp.json()
             if "tether" in data and "inr" in data["tether"]:
@@ -241,7 +261,10 @@ async def get_usd_price(unit: str) -> tuple[float | None, str, str | None]:
     params = {"ids": cg_id, "vs_currencies": "usd"} if cg_id else {"symbols": unit, "vs_currencies": "usd"}
 
     try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
+        async with httpx.AsyncClient(
+            timeout=5.0,
+            headers={"User-Agent": f"ConverterBot/1.0 ({_BUILD_SIG})"},
+        ) as client:
             resp = await client.get(url, params=params)
             data = resp.json()
             if not data:
@@ -378,5 +401,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-  
